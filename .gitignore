@@ -1,0 +1,24 @@
+# Secrets — NE JAMAIS committer
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Base de données locale
+data/db/*.db
+data/db/*.db-journal
+
+# Uploads candidats (données personnelles)
+data/uploads/*
+!data/uploads/.gitkeep
+
+# État runtime (IDs créés par le bot, lien d'invitation)
+data/guild_setup.json
+
+# OS / éditeur
+.DS_Store
+.idea/
+.vscode/

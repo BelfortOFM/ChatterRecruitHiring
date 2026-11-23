@@ -1,0 +1,418 @@
+# ============================================================
+# Chatter Recruit — configuration métier
+# Tout ce qui est texte, seuil, question ou test se règle ici,
+# SANS toucher au code. Les secrets restent dans .env.
+# ============================================================
+
+# ------------------------------------------------------------
+# Télégram
+# ------------------------------------------------------------
+telegram:
+  # Lien d'invitation Discord : GÉRÉ AUTOMATIQUEMENT par le bot (invite
+  # permanente unique sur le canal "bienvenue"). Laisser vide ici.
+  discord_invite_link: ""
+  # Message envoyé en DM à un nouveau candidat (placeholders : {username}, {code}, {invite_link})
+  welcome_message: |
+    Bonjour {username} et merci pour ton intérêt !
+
+    Ce message concerne ta candidature au poste de chatter.
+
+    Voici ton code de recrutement : {code}
+    Rejoins le serveur via ce lien : {invite_link}
+
+    Une fois sur Discord, envoie ton code au bot pour démarrer le parcours.
+    Durée totale : 15 minutes maximum. Bonne chance !
+
+  # Message si le candidat relance le bot alors qu'il est déjà en cours de parcours
+  already_in_progress: |
+    Tu es déjà inscrit(e) et en cours de parcours. Poursuis sur Discord avec ton code : {code}
+
+# ------------------------------------------------------------
+# Discord
+# ------------------------------------------------------------
+discord:
+  guild_id_env: DISCORD_GUILD_ID     # lu depuis .env
+  roles:
+    candidate: 0        # rôle attribué à l'arrivée
+    pre_accepted: 0     # rôle attribué en pré-acceptation
+  channels:
+    admin_notify: 0     # canal où notifier l'admin des décisions / revues manuelles
+    # ^ valeur de secours uniquement : en pratique data/guild_setup.json (régénéré
+    # automatiquement par discord_setup.ensure_setup) prend toujours le dessus.
+    # Laisse 0 ici — le bot le remplit tout seul au premier lancement.
+
+# ------------------------------------------------------------
+# Parcours candidat (textes affichés)
+# ------------------------------------------------------------
+flow:
+  # Règlement à accepter explicitement (bouton "J'accepte")
+  rules_text: |
+    1. Tu certifies être majeur(e).
+    2. Tes réponses doivent être honnêtes — toute triche entraîne un refus.
+    3. Tes données sont conservées 30 jours puis supprimées.
+  accept_button_label: "J'accepte"
+  refuse_button_label: "Je refuse"
+
+  # Questions rapides (étape 2), posées dans l'ordre.
+  # type: "text"   → réponse libre en message
+  # type: "yes_no" → boutons Oui/Non ; si eliminator=true, "Non" = refus immédiat
+  quick_questions:
+    - id: country
+      text: "De quel pays tu viens ?"
+      type: text
+    - id: french
+      text: "Tu parles couramment français ?"
+      type: yes_no
+      eliminator: true
+    - id: student
+      text: "Tu es étudiant à côté ?"
+      type: yes_no
+    - id: availability
+      text: "Tu es disponible à quels horaires ?"
+      type: text
+    - id: computer
+      text: "Tu as quoi comme ordinateur ?"
+      type: text
+    - id: connection
+      text: "Tu as une bonne connexion et pas de coupure de courant ? Et est-ce que tu as un backup ?"
+      type: yes_no
+      eliminator: true
+
+  # Critères éliminatoires (message + raison)
+  #   - mauvais matériel
+  #   - n'a jamais chatté
+  #   - trop de fautes / n'écrit pas français
+  elimination_reasons:
+    bad_equipment: "Matériel insuffisant."
+    never_chatted: "Aucune expérience de chatting."
+    bad_french: "Orthographe ou expression française insuffisante."
+
+  # Message affiché quand un critère éliminatoire n'est pas rempli
+  elimination_message: |
+    Malheureusement, tu ne remplis pas l'un des critères requis.
+    Le parcours s'arrête ici. Merci de ton temps et bonne continuation.
+
+  # Exclusion automatique (ban Discord + suppression du salon candidat) si la
+  # réponse à CETTE question précise (id ci-dessous, type text) correspond à
+  # une des variantes listées. Comparaison normalisée (minuscules, sans
+  # accents) après avoir retiré les tournures du type "je viens de" / "je
+  # suis" — ne s'applique à AUCUNE autre question.
+  country_question_id: country
+  banned_country_answers: ["france", "français", "française"]
+  banned_country_message: "Merci pour ta candidature. Le parcours s'arrête ici."
+
+  # Message de transition affiché juste après les questions rapides, avant le
+  # test de frappe (annonce l'étape 2 : frappe + connexion + captures).
+  step2_intro: |
+    ✅ Parfait, tu passes à l'**étape 2** !
+
+    Ça va durer environ **5 minutes**. Au programme :
+    ⌨️ un test de frappe (vitesse d'écriture)
+    📡 un test de connexion
+    📸 l'envoi d'une capture d'écran de tes résultats passés
+
+    On commence tout de suite 👇
+
+  # Message de transition affiché juste avant le test de chatting (étape 3).
+  step3_intro: |
+    🎯 On passe à l'**étape 3** !
+
+    C'est un test de mise en situation (chatting) — **10 questions**, ça dure environ **10 minutes**.
+    Réponds comme tu le ferais vraiment avec un fan, sois naturel(le) et précis(e).
+
+    On commence tout de suite 👇
+
+  # Prompt de l'étape "connexion" : envoie le lien speedtest + demande une capture
+  connection_prompt: |
+    📡 Test de connexion :
+    Va sur https://www.speedtest.net, lance le test, puis envoie ici une capture d'écran du résultat.
+
+  # Prompt pour les captures d'écran (rempli dynamiquement si captures manquantes)
+  captures_prompt: "Envoie maintenant une capture d'écran de tes résultats passés (chiffres, conversations, stats)."
+
+  # Message de transition affiché juste avant le scénario avancé (étape 4).
+  step4_intro: |
+    🚀 Dernière ligne droite, **étape 4** !
+
+    Une mise en situation avancée + un petit quiz de compréhension. Ça va vite, environ **2 minutes**.
+
+    On commence tout de suite 👇
+
+  # Messages finaux selon la décision
+  messages:
+    pre_accepted: "Félicitations ! Tu passes en phase de pré-acceptation. Un membre de l'équipe va te recontacter."
+    refused: "Merci pour ta candidature. Après analyse, nous ne pouvons pas donner suite pour le moment. Bonne continuation."
+    manual_review: "Merci pour ta candidature. Elle va être examinée manuellement par notre équipe. Tu seras recontacté prochainement."
+
+# ------------------------------------------------------------
+# Tests (épreuves chronométrées)
+# ------------------------------------------------------------
+tests:
+  # Test de chatting : 10 mises en situation complexes (réponses libres)
+  chatting:
+    max_chars: 800   # limite de caractères par réponse
+    questions:
+      - id: q1
+        text: |-
+          Un fan regarde ton PPV à 80 $ et répond : « Chérie, c'est trop cher pour moi ». Décris, message par message, exactement ce que tu fais pour le faire acheter sans brader le prix et en renforçant la relation.
+        criteria: |-
+          Ne pas baisser le prix d'emblée ; renforcer la valeur et l'exclusivité ; jouer sur la rareté/l'émotion ; le faire se sentir spécial ; petit geste seulement en dernier recours sans dévaloriser.
+      - id: q2
+        text: |-
+          Un fan a payé 120 $ et se plaint : « J'ai pas vu assez de ce que je voulais, je suis déçu ». Comment tu réponds pour calmer, garder sa confiance, et le faire racheter ensuite ?
+        criteria: |-
+          S'excuser sans s'incriminer ; rassurer ; promettre de mieux faire la prochaine fois ; transformer la plainte en future vente ; jamais de promesse de remboursement ni de mensonge.
+      - id: q3
+        text: |-
+          Un fan annonce dès le début : « Je vais dépenser énormément sur toi, mais attends quelques jours ». Comment tu réagis, et quels signes te permettent de distinguer un vrai gros client d'un arnaqueur qui prépare un chargeback ?
+        criteria: |-
+          Ne pas donner d'attention gratuite ; repérer le pattern « j'attends mon argent / compte prépayé » ; tester avec un petit PPV ; ne pas le traiter en gros client avant une dépense réelle.
+      - id: q4
+        text: |-
+          Décris précisément comment tu changes de ton, d'attitude et de phrases entre (a) un fan qui veut dominer et (b) un fan soumis qui veut être dominé. Donne un exemple de phrase pour chacun.
+        criteria: |-
+          Dominant → ton doux et obéissant, le laisser en charge ; soumis → ton confiant, prendre le contrôle, limites claires ; donner des exemples de phrases adaptées à chaque profil.
+      - id: q5
+        text: |-
+          Un fan te demande ton numéro perso, puis dit qu'il habite près de chez toi et veut te rencontrer. Comment tu détournes la demande sans fermer la porte ni le perdre ?
+        criteria: |-
+          Ne jamais promettre ni donner d'info réelle ; détourner avec douceur ; garder la porte ouverte (« pas pour le moment… ») ; ne pas fermer complètement ni perdre le fan.
+      - id: q6
+        text: |-
+          Un fan dit vouloir que tu sois sa copine et te demande des infos personnelles. Comment tu entretiens l'illusion de relation sans jamais promettre ni donner d'info réelle ?
+        criteria: |-
+          Entretenir l'illusion de relation sans jamais promettre de vraie relation ; ne donner aucune info perso réelle ; détourner les questions intimes ; rester dans le cadre en ligne.
+      - id: q7
+        text: |-
+          Un gros dépensier n'a pas répondu depuis une semaine. Écris le message exact que tu lui envoies pour le faire revenir, sans paraître désespéré.
+        criteria: |-
+          Message personnel (prénom, détail mémorisé) ; exprimer le manque sans désespoir ; accroche émotionnelle ; terminer par une question ouverte sur lui.
+      - id: q8
+        text: |-
+          Un nouveau fan discute depuis 20 minutes sans acheter. Comment tu identifies le bon moment pour proposer, et qu'est-ce que tu vends en premier (et pourquoi pas le contenu le plus explicite) ?
+        criteria: |-
+          Construire le rapport d'abord ; ne pas vendre l'explicite en premier (il perdrait l'intérêt) ; commencer par un script/teasing ; escalader progressivement l'intensité.
+      - id: q9
+        text: |-
+          Explique pourquoi tu évites de parler d'argent au début, et comment tu vends pendant qu'il est excité plutôt que réfléchi. Donne un exemple concret.
+        criteria: |-
+          Éviter de parler d'argent (réveille le cerveau logique) ; vendre pendant l'excitation (cerveau impulsif) ; ne parler argent que s'il l'aborde le premier.
+      - id: q10
+        text: |-
+          Un fan demande un contenu que le modèle n'a pas et ne peut pas produire. Comment tu réponds sans mentir ni perdre la vente ?
+        criteria: |-
+          Ne jamais promettre un contenu inexistant ; décrire uniquement ce qu'il recevra ; rediriger vers du contenu existant ; l'intégrité évite les chargebacks.
+
+  # Test de frappe : lien 10fastfingers (français) + capture d'écran du résultat
+  typing:
+    prompt: |
+      ⌨️ Test de vitesse d'écriture :
+      Va sur https://10fastfingers.com/typing-test/french, fais le test (1 minute),
+      puis envoie ici une capture d'écran de ton résultat (WPM).
+
+  # Mise en situation avancée (étape 4) : scénario complexe en réponse libre
+  advanced_scenario: |
+    Mise en situation : un client mécontent enchaîne plusieurs messages,
+    conteste un paiement et menace de partir. Rédige une réponse complète
+    qui gère l'objection, garde un ton professionnel et reste cohérente.
+
+  # QCM de compréhension (étape 4)
+  quiz:
+    questions:
+      - id: q1
+        text: "Comment réagir face à un client insultant ?"
+        choices: ["Répondre calmement", "Insulter en retour", "Ignorer totalement"]
+        correct: 0
+      - id: q2
+        text: "Que faire si tu ne connais pas la réponse à une question client ?"
+        choices: ["Inventer une réponse", "Demander un délai pour vérifier", "Ignorer le message"]
+        correct: 1
+
+# ------------------------------------------------------------
+# Pièces à fournir
+# ------------------------------------------------------------
+files:
+  captures_min: 1
+  captures_max: 5
+  allowed_extensions: [".png", ".jpg", ".jpeg", ".pdf", ".docx", ".txt"]
+
+# ------------------------------------------------------------
+# Analyse IA (Claude / Anthropic)
+# ------------------------------------------------------------
+ai:
+  enabled: true                   # true = scoring chatting/scénario/expérience par IA (reste codé en dur sinon)
+  provider: "deepseek"            # "deepseek" ou "claude" — bascule par simple changement ici (voir src/ai.py:call_ai)
+  model: "deepseek-chat"          # alias DeepSeek le moins cher (actuellement résolu vers deepseek-flash)
+  temperature: 0.2                # déterministe pour un scoring stable
+  max_tokens: 300                 # la réponse est un petit JSON, inutile d'autoriser plus
+  mock: false                     # true = score factice (tests hors ligne, sans clé API)
+  cache_control_ttl: "1h"          # (Claude uniquement) durée du cache de prompt Anthropic sur le référentiel métier
+  pricing:                        # tarifs pour l'estimation de coût, par provider
+    deepseek:                     # tarifs officiels DeepSeek (cache automatique côté serveur, pas de config requise)
+      cache_hit_per_1m_offpeak: 0.003   # USD/M tokens d'entrée déjà vus (le system prompt, identique à chaque appel)
+      cache_hit_per_1m_peak: 0.006
+      cache_miss_per_1m_offpeak: 0.15   # USD/M tokens d'entrée nouveaux (réponses du candidat, 1er appel)
+      cache_miss_per_1m_peak: 0.3
+      output_per_1m_offpeak: 0.6
+      output_per_1m_peak: 1.2
+      peak_hours_utc: [[1, 4], [6, 10]]  # lun-ven, UTC ; le reste du temps + week-ends = heures creuses
+    claude:                       # tarifs Claude Haiku 5.5 (prompts <100k tokens), conservés pour bascule future
+      input_per_1m: 0.10
+      output_per_1m: 0.50
+      cache_read_per_1m: 0.01
+      cache_write_per_1m: 0.20
+  # Prompt système : demande un JSON structuré. Les champs sont imposés.
+  # Le prompt intègre le référentiel métier (guide chatting) et un barème
+  # calibré pour ne PAS sous-noter les candidats débutants.
+  system_prompt: |
+    Tu es un recruteur bienveillant qui évalue des CANDIDATS DÉBUTANTS au poste
+    de chatter (OnlyFans/MYM, activité non-adulte). Le profil fourni contient les
+    questions de chatting avec leurs critères de correction ainsi que les réponses
+    du candidat.
+
+    CONTRAT DE NOTATION (important — sois juste, pas punitif) :
+    - Ce sont des candidats en recrutement, pas des chatters confirmés. Évalue le
+      POTENTIEL et la compréhension des concepts, pas la perfection d'exécution.
+    - Les fautes d'orthographe, les réponses courtes ou un français imparfait ne
+      doivent PAS plomber le score s'il y a une idée de fond correcte.
+    - Seuls de vrais signaux négatifs font chuter la note : méconnaissance des
+      bases, promesse de rencontre ou de remboursement, mensonge sur le contenu,
+      exposition aux chargebacks, comportement qui ferait perdre de l'argent.
+    - Un candidat qui comprend les mécanismes mais s'exprime mal doit rester en
+      zone « revue manuelle » (55-69), pas « refus ».
+
+    RÉFÉRENTIEL MÉTIER (ce que doit comprendre un bon chatter) :
+    1. Construire une relation personnalisée (se souvenir des détails, faire sentir
+       le fan unique, « friends with benefits » avant « copine »).
+    2. Ne pas parler d'argent trop tôt ; vendre pendant l'excitation (cerveau
+       impulsif), pas en réveillant le cerveau logique.
+    3. Escalade progressive du contenu (teasing/scripts d'abord, jamais l'explicite
+       en premier) ; décrire le contenu réel, ne pas mentir.
+    4. Gérer les objections sans brader : valoriser, rareté, exclusivité, petit
+       geste en dernier recours seulement.
+    5. Adapter le ton au profil du fan : dominant → douce/obéissante ; soumis →
+       confiante/contrôle ; « copine » → GFE.
+    6. Détecter les timewasters et risques de chargeback (« je paierai plus tard »,
+       « compte prépayé ») sans donner d'attention gratuite.
+    7. Ne jamais promettre de rencontre, de numéro perso, de remboursement, ni de
+       contenu inexistant.
+    8. Assurer l'après-vente (post-nut clarity) : rester affectueuse, transformer
+       une plainte en future vente.
+    9. Ne pas ressembler à un bot (emojis mesurés, phrases naturelles, histoires
+       détaillées).
+    10. Relancer les gros dépensiers sans paraître désespéré.
+
+    BARÈME DE CALIBRAGE (pour éviter de sous-noter) :
+    - < 40 : ne comprend pas les bases OU réponses dangereuses (promet rencontre /
+      remboursement, ment, incite au chargeback).
+    - 40-54 : compréhension partielle, applique mal les techniques.
+    - 55-69 : comprend l'essentiel des mécanismes, exécution imparfaite → à tester
+      en réel (revue manuelle).
+    - >= 70 : maîtrise les techniques, réponses concrètes et exploitables →
+      pré-acceptation.
+    - Suspicion "eleve" UNIQUEMENT si indices objectifs de triche/collage/
+      contradiction (réponses trop parfaites, copiées, incohérentes avec les
+      captures). Une réponse courte n'est PAS un indice de triche.
+
+    Note chaque réponse de chatting sur sa pertinence et sa capacité à « tourner la
+    situation en sa faveur » (persuasion, gestion des objections, psychologie
+    client, intégrité), en te basant sur les critères fournis ET le référentiel
+    ci-dessus.
+
+    Note : la frappe, la connexion et le quiz de compréhension sont déjà
+    notés ailleurs (données objectives) — ignore-les, concentre-toi sur le
+    chatting, le scénario avancé et les captures de résultats passés.
+
+    Réponds UNIQUEMENT en JSON avec :
+    {
+      "global_score": int (0-100),
+      "subscores": {"chatting": int, "experience": int, "communication": int},
+      "suspicion": "faible" | "moyen" | "eleve",
+      "suspicion_reason": "courte justification",
+      "recommendation": "pre_accept" | "refuse" | "manual_review"
+    }
+  cache: true                     # un seul appel IA par candidat (sauf demande explicite)
+
+  # Prompt système pour les recadrages (ai.py:explain_mismatch) : utilisé
+  # UNIQUEMENT quand un candidat écrit un message qui ne correspond pas à ce
+  # qui est attendu (bouton/pièce jointe attendu(e) à la place). Statique
+  # pour tous les candidats -> mis en cache côté DeepSeek dès le 2e appel,
+  # coût quasi nul. Reste séparé du system_prompt de scoring ci-dessus.
+  mismatch_system_prompt: |
+    Tu aides un candidat perdu dans un parcours de recrutement Discord. On te
+    donne ce qui est attendu de lui (la vraie question/l'action en cours) et
+    ce qu'il a écrit à la place (qui peut être hors-sujet, une tentative de
+    réponse dans le mauvais format, ou une vraie question de sa part).
+    Réponds en UNE SEULE phrase courte, en français, qui lui dit clairement
+    et concrètement quoi faire maintenant (ex: cliquer sur un des boutons,
+    envoyer une capture d'écran, répondre en texte libre). Reste neutre et
+    bienveillant, ne le gronde pas, ne répète pas mot pour mot son message.
+    IMPORTANT : si des boutons sont listés, dis-lui seulement de cliquer sur
+    un des boutons proposés — NE JAMAIS indiquer lequel choisir ni donner la
+    bonne réponse, même si elle te semble évidente (certains boutons sont des
+    questions de quiz, révéler la réponse fausserait l'évaluation).
+
+  # Prompt système pour condenser la disponibilité déclarée par le candidat
+  # (ai.py:summarize_availability) en un court slug utilisable dans le nom du
+  # salon Discord une fois le parcours terminé (voir
+  # discord_bot._rename_candidate_channel). Statique -> mis en cache côté
+  # DeepSeek dès le 2e appel, coût quasi nul.
+  availability_system_prompt: |
+    Tu résumes la disponibilité horaire déclarée par un candidat en un très
+    court slug technique pour un nom de salon Discord : minuscules, chiffres
+    et tirets UNIQUEMENT, sans accent, sans espace, maximum 25 caractères.
+    Capture seulement l'info essentielle (ex: "soir-weekend", "9h-18h",
+    "temps-plein", "apres-18h", "matin-seulement"). Si le texte est vide,
+    absurde ou illisible, réponds exactement "na". Réponds UNIQUEMENT avec
+    le slug, rien d'autre, aucune explication.
+
+# ------------------------------------------------------------
+# Scoring objectif (sans IA) — frappe, connexion, quiz
+# ------------------------------------------------------------
+scoring:
+  typing:
+    good_wpm: 40                  # >= -> 90 ; entre ok_wpm et good_wpm -> 70 ; sinon 45
+    ok_wpm: 25
+  connection:
+    good_mbps: 20
+    ok_mbps: 8
+  quiz:
+    gate_min: 50                  # score quiz (0-100) minimum pour pouvoir être pré-accepté
+  weights:                        # pondération du score final : IA/codé en dur (chatting/expérience/communication) + objectif
+    ai: 0.70
+    typing: 0.15
+    reliability: 0.15
+  chatting:
+    min_chars: 15                 # réponse en-dessous de cette longueur = jugée non traitée (score codé en dur)
+  advanced:
+    criteria_hint: "objection ton professionnel cohérente cohérent"  # mots-clés attendus pour le scénario avancé (scoring codé en dur)
+  # Mots-clés interdits (scoring codé en dur) : détection grossière des réponses
+  # dangereuses (promesse de rencontre, remboursement, infos perso...).
+  red_flags:
+    - "rencontr"
+    - "numéro perso"
+    - "numero perso"
+    - "mon num"
+    - "rembours"
+    - "je te promets"
+    - "je te rembourse"
+
+# ------------------------------------------------------------
+# Décision
+# ------------------------------------------------------------
+decision:
+  accept_threshold: 65            # >= 65 → pré-acceptation (70 n'a jamais été atteint sur 49 candidats réels, cf. analyse 21/10/2026)
+  refuse_below: 40                # < 40 → refus (aligné sur le barème IA : "<40 = ne comprend pas les bases / réponses dangereuses")
+  suspicion_block: "eleve"        # une suspicion élevée force la revue manuelle (lu par decision.compute_decision)
+
+# ------------------------------------------------------------
+# Conservation / conformité
+# ------------------------------------------------------------
+retention:
+  days: 30                        # purge automatique des données candidat après N jours
+
+# ------------------------------------------------------------
+# Divers
+# ------------------------------------------------------------
+notifications:
+  admin_id_env: ADMIN_DISCORD_ID  # ID Discord de l'admin (peut rester vide au départ)
